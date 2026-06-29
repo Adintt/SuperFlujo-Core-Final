@@ -1,0 +1,75 @@
+services:
+  db:
+    image: postgres:16
+    container_name: superflujo-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB} -q"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    profiles: ["react"]
+    build:
+      context: .
+      dockerfile: SuperFlujo-React/dockerfile
+    container_name: superflujo-backend
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./SuperFlujo-core/scripts/seed.sql:/seed/seed.sql:ro
+    restart: on-failure
+
+  frontend:
+    profiles: ["react"]
+    build:
+      context: ./SuperFlujo-React/frontend
+      dockerfile: dockerfile
+    container_name: superflujo-frontend
+    environment:
+      NEXT_BACKEND_URL: ${NEXT_BACKEND_URL}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    restart: on-failure
+
+  frontend-htmx:
+    profiles: ["htmx"]
+    build:
+      context: .
+      dockerfile: SuperFlujo-htmx/dockerfile
+    container_name: superflujo-frontend-htmx
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      HTMX_FRONTEND_URL: ${HTMX_FRONTEND_URL}
+    ports:
+      - "5501:5501"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: on-failure
+
+volumes:
+  postgres_data:
